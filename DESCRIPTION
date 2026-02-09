@@ -1,0 +1,22 @@
+Package: superregions
+Title: Merge Similar Adjacent Regions
+Version: 0.0.1
+Authors@R: c(
+    person(given = "Jakub", family = "Nowosad", 
+    role = c("aut", "cre"),
+    email = "nowosad.jakub@gmail.com", 
+    comment = c(ORCID = "0000-0002-1057-3721")))
+Description: Merges adjacent polygon regions based on value-space similarity
+    using greedy, MST-based, and Felzenszwalb-Huttenlocher style strategies.
+License: MIT + file LICENSE
+Encoding: UTF-8
+Depends: 
+    R (>= 3.5.0)
+Imports:
+    sf,
+    philentropy
+Suggests:
+    testthat (>= 3.0.0)
+Roxygen: list(markdown = TRUE)
+RoxygenNote: 7.3.3
+Config/testthat/edition: 3
