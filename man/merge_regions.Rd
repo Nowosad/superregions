@@ -55,9 +55,9 @@ Input must use projected coordinates. If \code{x} is in lon/lat, reproject first
 (e.g., with \code{\link[sf:st_transform]{sf::st_transform()}}).
 }
 \examples{
-bb = sf::st_as_sfc(sf::st_bbox(c(xmin = 0, ymin = 0, xmax = 4, ymax = 4)))
-g = sf::st_make_grid(bb, n = c(2, 2))
-x = sf::st_sf(
+bb <- sf::st_as_sfc(sf::st_bbox(c(xmin = 0, ymin = 0, xmax = 4, ymax = 4)))
+g <- sf::st_make_grid(bb, n = c(2, 2))
+x <- sf::st_sf(
   region_id = 1:4,
   value = c(1, 1.2, 5, 5.1),
   geometry = g
