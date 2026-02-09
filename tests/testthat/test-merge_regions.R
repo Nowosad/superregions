@@ -62,3 +62,28 @@ test_that("merge_regions supports fh and mst strategies", {
   expect_s3_class(out_mst, "sf")
   expect_equal(nrow(out_mst), 2)
 })
+
+test_that("finalize_groups supports sparse group ids", {
+  x <- make_regions()
+  vals_out <- matrix(c(10, 20, 30, 40), nrow = 2, byrow = TRUE)
+  colnames(vals_out) <- c("value1", "value2")
+  w_out <- c(3, 4)
+
+  finalize_groups <- getFromNamespace(".sr_finalize_groups", "superregions")
+  out <- finalize_groups(
+    x = x,
+    geoms = sf::st_geometry(x),
+    group = c(20L, 20L, 40L, 40L),
+    vals_out = vals_out,
+    w_out = w_out,
+    value_cols = c("value1", "value2"),
+    weight_is_col = FALSE,
+    has_xy = FALSE,
+    weights = "area",
+    crs_x = sf::st_crs(x)
+  )
+
+  expect_equal(nrow(out), 2)
+  expect_equal(out$value1, c(10, 30))
+  expect_equal(out$value2, c(20, 40))
+})

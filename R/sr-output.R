@@ -18,9 +18,21 @@
 .sr_finalize_groups <- function(
   x, geoms, group, vals_out, w_out, value_cols, weight_is_col, has_xy, weights, crs_x
 ) {
-  group_levels <- seq_len(max(group))
-  geom_idx <- split(seq_len(nrow(x)), factor(group, levels = group_levels))
-  keep <- vapply(geom_idx, `[`, integer(1), 1L)
+  group_keys <- sort(unique(group))
+  group_lookup <- stats::setNames(seq_along(group_keys), as.character(group_keys))
+  group_dense <- unname(group_lookup[as.character(group)])
+
+  if (length(group_dense) != nrow(x) || anyNA(group_dense)) {
+    stop("Internal error: invalid group assignments", call. = FALSE)
+  }
+
+  n_groups <- length(group_keys)
+  if (nrow(vals_out) != n_groups || length(w_out) != n_groups) {
+    stop("Internal error: group summaries do not match group assignments", call. = FALSE)
+  }
+
+  geom_idx <- split(seq_len(nrow(x)), group_dense)
+  keep <- vapply(geom_idx, function(idx) idx[1L], integer(1))
   out <- x[keep, , drop = FALSE]
   out_geom <- sf::st_sfc(lapply(geom_idx, function(idx) sf::st_union(geoms[idx])[[1]]), crs = crs_x)
   out$geometry <- .sr_dissolve_geoms(out_geom, crs_x)
