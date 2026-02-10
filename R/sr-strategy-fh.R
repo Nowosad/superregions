@@ -1,10 +1,10 @@
-.sr_merge_fh <- function(geoms, vals, w, dist_one, merge_strength) {
+.sr_merge_fh <- function(neighbors, vals, dist_one, merge_strength) {
   n <- nrow(vals)
-  pair_data <- .sr_pairs_adjacent(geoms, vals, dist_one)
+  pair_data <- .sr_pairs_adjacent(neighbors, vals, dist_one)
   pairs <- pair_data$pairs
   dists <- pair_data$dists
   if (length(pairs) == 0) {
-    return(list(group = seq_len(n), vals = vals, w = w))
+    return(seq_len(n))
   }
 
   ord <- order(dists)
@@ -12,20 +12,14 @@
   dists <- dists[ord]
 
   parent <- seq_len(n)
-  find_root <- function(i) {
-    while (parent[i] != i) {
-      i <- parent[i]
-    }
-    i
-  }
   comp_size <- rep(1L, n)
   comp_int <- rep(0.0, n)
 
   for (k in seq_len(nrow(pairs))) {
     i <- pairs[k, 1]
     j <- pairs[k, 2]
-    ri <- find_root(i)
-    rj <- find_root(j)
+    ri <- .sr_find_root(parent, i)
+    rj <- .sr_find_root(parent, j)
     if (ri == rj) next
     w_ij <- dists[k]
     thresh_i <- comp_int[ri] + merge_strength / comp_size[ri]
@@ -42,6 +36,5 @@
     }
   }
 
-  groups <- vapply(seq_len(n), find_root, integer(1))
-  .sr_aggregate_components(groups, vals, w)
+  .sr_groups_from_parent(parent)
 }

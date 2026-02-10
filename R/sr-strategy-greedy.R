@@ -1,18 +1,9 @@
-.sr_merge_greedy <- function(geoms, vals, w, n_regions, max_distance, dist_one, verbose) {
+.sr_merge_greedy <- function(neighbors, vals, w, n_regions, max_distance, dist_one, verbose) {
   n0 <- nrow(vals)
-  vals0 <- vals
-  w0 <- w
 
   alive <- rep(TRUE, n0)
   n_alive <- n0
-  neighbors <- sf::st_touches(geoms)
   parent <- seq_len(n0)
-  find_root <- function(i) {
-    while (parent[i] != i) {
-      i <- parent[i]
-    }
-    i
-  }
 
   repeat {
     if (!is.null(n_regions) && n_alive <= n_regions) break
@@ -73,6 +64,5 @@
     parent[j] <- i
   }
 
-  groups <- vapply(seq_len(n0), find_root, integer(1))
-  .sr_aggregate_components(groups, vals0, w0)
+  .sr_groups_from_parent(parent)
 }

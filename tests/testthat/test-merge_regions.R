@@ -12,7 +12,7 @@ make_regions <- function() {
 
 test_that("merge_regions works with greedy + n_regions", {
   x <- make_regions()
-  out <- merge_regions(x, strategy = "greedy", control = list(n_regions = 2))
+  out <- merge_regions(x, using = strategy_greedy(n_regions = 2))
   expect_s3_class(out, "sf")
   expect_equal(nrow(out), 2)
   expect_true("region_id" %in% names(out))
@@ -20,7 +20,7 @@ test_that("merge_regions works with greedy + n_regions", {
 
 test_that("merge_regions respects max_distance threshold", {
   x <- make_regions()
-  out <- merge_regions(x, strategy = "greedy", control = list(max_distance = 0.01))
+  out <- merge_regions(x, using = strategy_greedy(max_distance = 0.01))
   expect_equal(nrow(out), 4)
 })
 
@@ -28,62 +28,60 @@ test_that("merge_regions supports selected value_cols and weight column", {
   x <- make_regions()
   out <- merge_regions(
     x,
-    strategy = "greedy",
-    control = list(n_regions = 2),
+    using = strategy_greedy(n_regions = 2),
     weights = "w",
     value_cols = "value1"
   )
   expect_true("w" %in% names(out))
   expect_true("value1" %in% names(out))
+  expect_false("value2" %in% names(out))
   expect_equal(nrow(out), 2)
 })
 
-test_that("merge_regions validates control arguments", {
+test_that("merge_regions keeps output schema stable for small inputs", {
+  x <- make_regions()[1, ]
+  out <- merge_regions(
+    x,
+    using = strategy_greedy(max_distance = 0.01),
+    weights = "w",
+    value_cols = "value1"
+  )
+  expect_equal(nrow(out), 1)
+  expect_setequal(names(out), c("geometry", "value1", "w", "region_id"))
+})
+
+test_that("merge_regions validates using strategy arguments", {
   x <- make_regions()
   expect_error(
-    merge_regions(x, strategy = "greedy", control = list()),
-    "control\\$n_regions or control\\$max_distance",
+    merge_regions(x, using = strategy_greedy()),
+    "n_regions or max_distance",
     fixed = FALSE
   )
   expect_error(
-    merge_regions(x, strategy = "fh", control = list()),
-    "control\\$merge_strength",
+    merge_regions(x, using = strategy_fh(merge_strength = NULL)),
+    "merge_strength",
+    fixed = FALSE
+  )
+  expect_error(
+    merge_regions(x, using = "greedy"),
+    "using must be a strategy object",
     fixed = FALSE
   )
 })
 
 test_that("merge_regions supports fh and mst strategies", {
   x <- make_regions()
-  out_fh <- merge_regions(x, strategy = "fh", control = list(merge_strength = 0.5))
+  out_fh <- merge_regions(x, using = strategy_fh(merge_strength = 0.5))
   expect_s3_class(out_fh, "sf")
   expect_true(nrow(out_fh) >= 1)
 
-  out_mst <- merge_regions(x, strategy = "mst", control = list(n_regions = 2))
+  out_mst <- merge_regions(x, using = strategy_mst(n_regions = 2))
   expect_s3_class(out_mst, "sf")
   expect_equal(nrow(out_mst), 2)
 })
 
-test_that("finalize_groups supports sparse group ids", {
-  x <- make_regions()
-  vals_out <- matrix(c(10, 20, 30, 40), nrow = 2, byrow = TRUE)
-  colnames(vals_out) <- c("value1", "value2")
-  w_out <- c(3, 4)
-
-  finalize_groups <- getFromNamespace(".sr_finalize_groups", "superregions")
-  out <- finalize_groups(
-    x = x,
-    geoms = sf::st_geometry(x),
-    group = c(20L, 20L, 40L, 40L),
-    vals_out = vals_out,
-    w_out = w_out,
-    value_cols = c("value1", "value2"),
-    weight_is_col = FALSE,
-    has_xy = FALSE,
-    weights = "area",
-    crs_x = sf::st_crs(x)
-  )
-
-  expect_equal(nrow(out), 2)
-  expect_equal(out$value1, c(10, 30))
-  expect_equal(out$value2, c(20, 40))
+test_that("strategy constructors create strategy objects", {
+  expect_s3_class(strategy_greedy(n_regions = 2), "sr_strategy")
+  expect_s3_class(strategy_mst(max_distance = 0.1), "sr_strategy")
+  expect_s3_class(strategy_fh(merge_strength = 0.5), "sr_strategy")
 })

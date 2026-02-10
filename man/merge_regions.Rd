@@ -7,8 +7,7 @@
 merge_regions(
   x,
   dist_fun = "euclidean",
-  strategy = c("greedy", "fh", "mst"),
-  control = list(n_regions = NULL, max_distance = NULL, merge_strength = NULL),
+  using,
   weights = "area",
   value_cols = NULL,
   verbose = FALSE
@@ -22,14 +21,8 @@ merge_regions(
 \code{philentropy::getDistMethods()}, or a custom function accepting two numeric
 vectors and returning a single numeric distance.}
 
-\item{strategy}{Merging strategy. One of \code{"greedy"}, \code{"fh"}, or \code{"mst"}.}
-
-\item{control}{A named list of strategy controls:
-\describe{
-\item{n_regions}{Target number of output regions (for \code{"greedy"} and \code{"mst"}).}
-\item{max_distance}{Maximum merge distance threshold (for \code{"greedy"} and \code{"mst"}).}
-\item{merge_strength}{FH parameter controlling merge aggressiveness (for \code{"fh"}).}
-}}
+\item{using}{A strategy object created by \code{\link[=strategy_greedy]{strategy_greedy()}},
+\code{\link[=strategy_mst]{strategy_mst()}}, or \code{\link[=strategy_fh]{strategy_fh()}}.}
 
 \item{weights}{Region weights. Use \code{"area"} (default), a column name in \code{x}, or
 a numeric vector with length \code{nrow(x)}.}
@@ -43,7 +36,8 @@ automatically (excluding common metadata columns and the \code{weights} column i
 \value{
 An \link[sf:sf]{sf::sf} object with merged polygons. Value columns are aggregated
 using weighted means. If \code{weights} is a column name, that column is aggregated
-by sum. A \code{region_id} column is added or updated to sequential IDs.
+by sum. Other original attributes are not carried over. A \code{region_id} column
+is added or updated to sequential IDs.
 }
 \description{
 Merges adjacent polygons in an \link[sf:sf]{sf::sf} object using value-space distances.
@@ -53,6 +47,7 @@ style strategies.
 \details{
 Input must use projected coordinates. If \code{x} is in lon/lat, reproject first
 (e.g., with \code{\link[sf:st_transform]{sf::st_transform()}}).
+This function is a polygon convenience wrapper around \code{\link[=merge_units]{merge_units()}}.
 }
 \examples{
 bb <- sf::st_as_sfc(sf::st_bbox(c(xmin = 0, ymin = 0, xmax = 4, ymax = 4)))
@@ -64,7 +59,6 @@ x <- sf::st_sf(
 )
 merge_regions(
   x,
-  strategy = "greedy",
-  control = list(n_regions = 2)
+  using = strategy_greedy(n_regions = 2)
 )
 }

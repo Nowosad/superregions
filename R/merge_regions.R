@@ -9,13 +9,8 @@
 #' `"euclidean"`, `"jsd"`, `"dtw"`, `"dtw2d"`, any method from
 #' `philentropy::getDistMethods()`, or a custom function accepting two numeric
 #' vectors and returning a single numeric distance.
-#' @param strategy Merging strategy. One of `"greedy"`, `"fh"`, or `"mst"`.
-#' @param control A named list of strategy controls:
-#' \describe{
-#'   \item{n_regions}{Target number of output regions (for `"greedy"` and `"mst"`).}
-#'   \item{max_distance}{Maximum merge distance threshold (for `"greedy"` and `"mst"`).}
-#'   \item{merge_strength}{FH parameter controlling merge aggressiveness (for `"fh"`).}
-#' }
+#' @param using A strategy object created by [strategy_greedy()],
+#' [strategy_mst()], or [strategy_fh()].
 #' @param weights Region weights. Use `"area"` (default), a column name in `x`, or
 #' a numeric vector with length `nrow(x)`.
 #' @param value_cols Optional character vector of numeric columns used for distance
@@ -25,11 +20,13 @@
 #'
 #' @return An [sf::sf] object with merged polygons. Value columns are aggregated
 #' using weighted means. If `weights` is a column name, that column is aggregated
-#' by sum. A `region_id` column is added or updated to sequential IDs.
+#' by sum. Other original attributes are not carried over. A `region_id` column
+#' is added or updated to sequential IDs.
 #'
 #' @details
 #' Input must use projected coordinates. If `x` is in lon/lat, reproject first
 #' (e.g., with [sf::st_transform()]).
+#' This function is a polygon convenience wrapper around [merge_units()].
 #'
 #' @export
 #'
@@ -43,14 +40,12 @@
 #' )
 #' merge_regions(
 #'   x,
-#'   strategy = "greedy",
-#'   control = list(n_regions = 2)
+#'   using = strategy_greedy(n_regions = 2)
 #' )
 merge_regions <- function(
   x,
   dist_fun = "euclidean",
-  strategy = c("greedy", "fh", "mst"),
-  control = list(n_regions = NULL, max_distance = NULL, merge_strength = NULL),
+  using,
   weights = "area",
   value_cols = NULL,
   verbose = FALSE
@@ -69,49 +64,50 @@ merge_regions <- function(
   on.exit(sf::sf_use_s2(old_s2), add = TRUE)
   sf::sf_use_s2(FALSE)
 
-  strategy <- match.arg(strategy)
-
-  if (nrow(x) < 2) {
-    out <- x
-    out$region_id <- seq_len(nrow(out))
-    return(out)
-  }
+  geoms <- sf::st_geometry(x)
+  neighbors <- sf::st_touches(geoms)
+  partition <- merge_units(
+    x = x,
+    using = using,
+    neighbors = neighbors,
+    dist_fun = dist_fun,
+    value_cols = value_cols,
+    weights = weights,
+    exclude_cols = c("supercells", "region_id", "x", "y"),
+    verbose = verbose
+  )
 
   x_df <- sf::st_drop_geometry(x)
-  value_cols <- .sr_resolve_value_cols(x_df, value_cols, weights, verbose)
-  vals <- as.matrix(x_df[, value_cols, drop = FALSE])
-  storage.mode(vals) <- "double"
-  has_xy <- all(c("x", "y") %in% names(x_df))
-
-  weight_info <- .sr_resolve_weights(x, x_df, weights)
-  w <- weight_info$weights
-  weight_is_col <- weight_info$is_col
-
-  control <- .sr_validate_control(control, strategy, nrow(x))
-  n_regions <- control$n_regions
-  max_distance <- control$max_distance
-  merge_strength <- control$merge_strength
-
-  geoms <- sf::st_geometry(x)
-  dist_one <- .sr_prepare_dist_fun(dist_fun)
-  crs_x <- sf::st_crs(x)
-
-  res <- switch(strategy,
-    greedy = .sr_merge_greedy(geoms, vals, w, n_regions, max_distance, dist_one, verbose),
-    fh = .sr_merge_fh(geoms, vals, w, dist_one, merge_strength),
-    mst = .sr_merge_mst(geoms, vals, w, dist_one, n_regions, max_distance)
-  )
-
-  .sr_finalize_groups(
+  value_cols <- partition$value_cols
+  agg <- aggregate_units(
     x = x,
-    geoms = geoms,
-    group = res$group,
-    vals_out = res$vals,
-    w_out = res$w,
-    value_cols = value_cols,
-    weight_is_col = weight_is_col,
-    has_xy = has_xy,
+    partition = partition,
     weights = weights,
-    crs_x = crs_x
+    value_cols = value_cols
   )
+  vals_out <- as.data.frame(agg[, value_cols, drop = FALSE])
+  has_xy <- all(c("x", "y") %in% names(x_df))
+  weight_is_col <- is.character(weights) &&
+    length(weights) == 1 &&
+    !identical(weights, "area") &&
+    (weights %in% names(x_df))
+
+  out <- sf::st_sf(geometry = dissolve_units(geoms, partition))
+  out[value_cols] <- vals_out
+
+  if (isTRUE(weight_is_col)) {
+    out[[weights]] <- agg$weight_sum
+  }
+  if (isTRUE(has_xy)) {
+    coords <- sf::st_coordinates(sf::st_centroid(out$geometry))
+    out$x <- coords[, 1]
+    out$y <- coords[, 2]
+  }
+
+  out$region_id <- seq_len(nrow(out))
+  if ("supercells" %in% names(x_df)) {
+    out$supercells <- seq_len(nrow(out))
+  }
+
+  out
 }
